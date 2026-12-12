@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "Prompt": {
+      "title": "Prompt",
+      "description": "A curated AI master prompt (text, photo, or video) published by the site administrator and viewable worldwide.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the prompt",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name",
+          "enum": [
+            "ChatGPT",
+            "Image / Midjourney",
+            "Video",
+            "Business",
+            "YouTube",
+            "Facebook",
+            "Study",
+            "Photo Prompts",
+            "Video Prompts"
+          ],
+          "maxLength": 40
+        },
+        "type": {
+          "type": "string",
+          "description": "Media format type",
+          "enum": ["text", "photo", "video"],
+          "maxLength": 16
+        },
+        "promptText": {
+          "type": "string",
+          "description": "Full prompt text",
+          "minLength": 5,
+          "maxLength": 8000
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Compressed Data URL or external HTTPS image URL",
+          "maxLength": 350000
+        },
+        "aspectRatio": {
+          "type": "string",
+          "description": "Preview aspect ratio",
+          "enum": ["4:3", "16:9"],
+          "maxLength": 10
+        },
+        "modelHint": {
+          "type": "string",
+          "description": "Recommended AI model label",
+          "maxLength": 100
+        },
+        "likes": {
+          "type": "integer",
+          "description": "Visitor like count"
+        },
+        "views": {
+          "type": "integer",
+          "description": "Visitor view count"
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "UID of the admin who published the prompt",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdDate": {
+          "type": "string",
+          "description": "Human-readable YYYY-MM-DD publish date",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "type",
+        "promptText",
+        "likes",
+        "views",
+        "authorUid",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role mapping document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "SeedConfig": {
+      "title": "SeedConfig",
+      "description": "One-time starter prompt seed sentinel.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "seededBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded", "seededBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/Prompt" },
+      "description": "Publicly readable AI prompt catalog managed exclusively by verified admins; visitors may increment views or toggle likes."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Verified admin records used for role-based access control."
+    },
+    "/config/{docId}": {
+      "schema": { "$ref": "#/entities/SeedConfig" },
+      "description": "Application configuration sentinel documents such as initial starter seeding status."
+    }
+  }
+}

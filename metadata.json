@@ -1,0 +1,6 @@
+{
+  "name": "AI Super Master Prompt Free",
+  "description": "Free curated library of high-converting ChatGPT, Midjourney, Photo, Video, Business, YouTube, Facebook, and Study AI prompts by Sanjeewa Fernando.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

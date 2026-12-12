@@ -1,0 +1,182 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'fernandosanjeewa442@gmail.com' ||
+        request.auth.token.email == 'fernandosanjeewa021@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat.size() >= 2 && cat.size() <= 40 && cat in [
+        'ChatGPT',
+        'Image / Midjourney',
+        'Video',
+        'Business',
+        'YouTube',
+        'Facebook',
+        'Study',
+        'Photo Prompts',
+        'Video Prompts'
+      ];
+    }
+
+    function isValidType(t) {
+      return t is string && t in ['text', 'photo', 'video'];
+    }
+
+    function isValidPromptData(data) {
+      return data.keys().hasAll([
+        'title',
+        'category',
+        'type',
+        'promptText',
+        'likes',
+        'views',
+        'authorUid',
+        'createdDate',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title',
+        'category',
+        'type',
+        'promptText',
+        'imageUrl',
+        'aspectRatio',
+        'modelHint',
+        'likes',
+        'views',
+        'authorUid',
+        'createdDate',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+      && isValidCategory(data.category)
+      && isValidType(data.type)
+      && data.promptText is string && data.promptText.size() >= 5 && data.promptText.size() <= 8000
+      && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+      && (!('aspectRatio' in data) || (data.aspectRatio is string && data.aspectRatio in ['4:3', '16:9']))
+      && (!('modelHint' in data) || (data.modelHint is string && data.modelHint.size() <= 100))
+      && data.likes is int && data.likes >= 0
+      && data.views is int && data.views >= 0
+      && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+      && data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isAdminPromptUpdateAction() {
+      return isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdDate == existing().createdDate
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'category',
+          'type',
+          'promptText',
+          'imageUrl',
+          'aspectRatio',
+          'modelHint',
+          'updatedAt'
+        ]);
+    }
+
+    function isPublicViewIncrementAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['views'])
+        && incoming().views == existing().views + 1;
+    }
+
+    function isPublicLikeToggleAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['likes'])
+        && (incoming().likes == existing().likes + 1 || incoming().likes == existing().likes - 1)
+        && incoming().likes >= 0;
+    }
+
+    // Publicly readable prompt catalog; admin-only creation/deletion/editing; bounded public likes & views
+    match /prompts/{promptId} {
+      allow get: if isValidId(promptId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(promptId)
+        && isValidPromptData(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(promptId)
+        && isValidPromptData(incoming())
+        && (
+          isAdminPromptUpdateAction() ||
+          isPublicViewIncrementAction() ||
+          isPublicLikeToggleAction()
+        );
+      allow delete: if isAdmin() && isValidId(promptId);
+    }
+
+    // Verified Admin registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(uid)
+        && incoming().keys().hasAll(['email', 'role', 'createdAt'])
+        && incoming().keys().hasOnly(['email', 'role', 'createdAt'])
+        && incoming().email is string && incoming().email.size() <= 160
+        && incoming().role == 'admin'
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Seed state sentinel
+    match /config/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(docId)
+        && incoming().keys().hasAll(['seeded', 'seededBy', 'updatedAt'])
+        && incoming().keys().hasOnly(['seeded', 'seededBy', 'updatedAt'])
+        && incoming().seeded is bool
+        && incoming().seededBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // Connection health check path
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}
